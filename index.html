@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#145c3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sheepshead">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Sheepshead scorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly tavern scorepad, fast to use with cards in hand
+   IDEA: the green felt of the card table, with players as cards laid on it
+   PICTURE: the scoreboard itself: big totals, live preview of this hand
+   COLOUR and TYPE: felt green, card white, heart red accent; Barlow Condensed numbers + Inter
+   LAYOUT: one column: felt header, players, this hand, history */
+:root{color-scheme:light dark;--bg:light-dark(#efece4,#0a1510);--felt:light-dark(#145c3d,#0f3b28);--card:light-dark(#fff,#132a1f);--ink:light-dark(#15211b,#ecf2ee);--mut:light-dark(#5d6a63,#9bb0a4);--line:light-dark(#dcd5c6,#25402f);--red:light-dark(#c3242c,#ff6066);--grn:light-dark(#14784c,#4fd18f);--soft:light-dark(#f6f3ec,#0f2219)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.wrap{max-width:820px;margin:0 auto;padding:0 max(3vw,12px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--felt);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 54px;background-image:radial-gradient(120% 140% at 20% 0,rgba(255,255,255,.12),transparent 60%)}
+header .wrap{display:flex;align-items:center;gap:12px}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.3px;flex:1}
+h1 small{display:block;font:500 14px Inter,sans-serif;opacity:.8;letter-spacing:0}
+header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff}
+.board{margin-top:-40px;display:grid;gap:8px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;box-shadow:0 2px 0 var(--line)}
+.p.out{opacity:.55}.p.left{opacity:.4}
+.p.pk{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}.p.pt{border-color:var(--grn);box-shadow:0 0 0 2px var(--grn)}
+.nm{border:0;background:none;padding:0;text-align:left;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:18px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.tag.d{background:var(--felt);color:#fff;border-color:transparent}
+.tot{grid-row:1;grid-column:2;text-align:right;font-size:40px;line-height:1;white-space:nowrap}
+.tot .pv{display:block;font:600 14px Inter,sans-serif;margin-top:2px}
+.pos{color:var(--grn)}.neg{color:var(--red)}
+.tot .money{display:block;font:500 13px Inter,sans-serif;color:var(--mut)}
+.acts{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.acts .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts .on.r{background:var(--red);border-color:var(--red);color:#fff}.acts .on.g{background:var(--grn);border-color:var(--grn);color:#fff}
+@media(min-width:640px){.p{grid-template-columns:minmax(0,1fr) 330px 100px}.acts{grid-column:auto;order:2}.tot{order:3;grid-row:auto;grid-column:auto}}
+</style>
+<header><div class="wrap"><h1>Sheepshead<small id="sub">Hand 1</small></h1><button data-a="opts">Options</button></div></header>
+<main class="wrap">
+<section class="board" id="board" aria-label="Players and totals"></section>
+
+<style>
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:16px 0}
+.panel h2{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{border:0;background:none}.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.res button{min-height:56px;line-height:1.15;font-size:15px}
+.res .w{background:light-dark(#e3f4ea,#173826)}.res .l{background:light-dark(#fbe7e6,#3a1d1e)}
+.res .w.on{background:var(--grn);color:#fff;border-color:var(--grn)}.res .l.on{background:var(--red);color:#fff;border-color:var(--red)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.row .lbl{font-weight:600;min-width:84px}
+.chip{border-radius:99px}.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.step{display:inline-flex;align-items:center;gap:4px}.step button{width:44px;padding:0}.step b{min-width:44px;text-align:center}
+.hint{color:var(--mut);font-size:14px;margin:10px 0 0}
+.hint.err{color:var(--red);font-weight:600}
+.go{width:100%;margin-top:14px;min-height:56px;font-size:19px;background:var(--felt);color:#fff;border:0}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.rules button{text-align:left;padding:8px 10px;line-height:1.25}.rules small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.rules .on{border:2px solid var(--ink)}.rules .on small{color:inherit}
+</style>
+<section class="panel" id="hand" aria-label="This hand"></section>
+
+<style>
+.hist{list-style:none;margin:0;padding:0}
+.hist li{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.hist .t{font-weight:600}.hist .d{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;color:var(--mut)}
+.hist .d span{white-space:nowrap}
+</style>
+<section class="panel"><div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">Hand history</h2><button data-a="undo" id="undoB">Delete last hand</button></div><ul class="hist" id="hist"></ul></section>
+<p class="hint" style="text-align:center;margin-bottom:calc(28px + env(safe-area-inset-bottom))">Scores are saved on this device.</p>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.ov.show{display:flex}
+.sh{background:var(--card);width:min(560px,100%);max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.sh h3{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+.sh label{display:block;font-weight:600;margin:14px 0 6px}
+.sh input,.sh select{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--soft)}
+.sh .tg{display:flex;gap:10px;align-items:flex-start;font-weight:500}.sh .tg input{width:22px;min-height:22px;margin-top:2px;flex:none}
+.sh .btns{display:grid;gap:8px;margin-top:16px}
+.sh .danger{color:var(--red)}
+.sh details{margin-top:14px;font-size:14px}.sh summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.sh table{border-collapse:collapse;width:100%;font-size:14px}.sh td,.sh th{border-bottom:1px solid var(--line);padding:5px 4px;text-align:right}.sh td:first-child,.sh th:first-child{text-align:left}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:10}
+.toast.show{opacity:1}
+</style>
+<div class="ov" id="ov"><div class="sh" id="sh" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const K='sheepshead-v1';
+const RULES=[['leaster','Leaster','Fewest points wins','w'],['moster','Moster','Most points pays','l'],['mittler','Mittler','Middle score wins','w'],['schneidster','Schneidster','Closest to 30, not over, wins','w'],['doubler','Doubler','Redeal; next hand doubled','x'],['schwanzer','Schwänzer','Highest hand value pays (Q 3, J 2, ♦ 1)','l'],['forced','Forced pick','Last player asked must pick','f']];
+const RES=[['W1','Won schneider'],['W2','Won no schneider'],['W3','Won no trick'],['L1','Lost schneider'],['L2','Lost no schneider'],['L3','Lost no trick']];
+const blank=()=>({mode:'pick',picker:null,partner:null,res:null,crack:0,blitz:0,extra:1,dbl:null,forced:false,sit:[],rule:null,who:null});
+const fresh=()=>({players:[1,2,3,4,5].map(i=>({id:i,name:'Player '+i,left:false})),nextId:6,dealer:1,hands:[],dbl:0,set:{rule:'leaster',noPunish:false,stack:false,cents:0},cur:blank()});
+let S;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!S||!S.players)S=fresh();
+S.cur=Object.assign(blank(),S.cur||{});
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=id=>S.players.find(p=>p.id===id);
+const nm=id=>P(id)?P(id).name:'?';
+const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
+const active=()=>S.players.filter(p=>!p.left);
+const autoOut=id=>active().length>5&&id===S.dealer;
+const inHand=()=>active().filter(p=>!autoOut(p.id)&&!S.cur.sit.includes(p.id));
+const totals=()=>{const t={};S.players.forEach(p=>t[p.id]=0);S.hands.forEach(h=>{for(const k in h.d)t[k]=(t[k]||0)+h.d[k]});return t};
+const useDbl=()=>S.dbl>0&&(S.cur.dbl===null?true:S.cur.dbl);
+const dblM=()=>useDbl()?(S.set.stack?2**S.dbl:2):1;
+const money=v=>(v<0?'−$':'$')+(Math.abs(v)*S.set.cents/100).toFixed(2);
+let toastT;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1800)};
+
+function fixDealer(){if(!P(S.dealer)||P(S.dealer).left){const a=active();if(a.length)S.dealer=a[0].id}}
+function nextDealer(){const ps=S.players;let i=ps.findIndex(p=>p.id===S.dealer);for(let k=1;k<=ps.length;k++){const q=ps[(i+k)%ps.length];if(!q.left){S.dealer=q.id;return}}}
+
+function compute(){
+  const c=S.cur,ids=inHand().map(p=>p.id),n=ids.length,d={};ids.forEach(i=>d[i]=0);
+  if(active().length>7)return{err:'Seven players at most.'};
+  if(n>5)return{err:`${n} players are in the hand. Tap Sit out until 5 remain.`};
+  if(n<3)return{err:'At least 3 players need to be in the hand.'};
+  if(c.mode==='pick'){
+    if(!c.picker||!ids.includes(c.picker))return{err:'Tap Pick on the player who picked.'};
+    if(c.partner&&(!ids.includes(c.partner)||c.partner===c.picker))return{err:'Choose a partner who is in the hand.'};
+    if(!c.res)return{err:'Choose how the hand came out.'};
+    const win=c.res[0]==='W',u=+c.res[1],m=dblM()*[1,2,4][c.crack]*2**c.blitz*c.extra;
+    const lf=(!win&&c.forced&&S.set.noPunish)?1:2,per=u*m*(win?1:lf),s=win?1:-1;
+    const team=c.partner?[c.picker,c.partner]:[c.picker],D=n-team.length;
+    ids.forEach(i=>{if(!team.includes(i))d[i]=-s*per});
+    if(c.partner){d[c.partner]=s*per;d[c.picker]=s*per*(D-1)}else d[c.picker]=s*per*D;
+    const tags=[];if(useDbl())tags.push(S.set.stack&&S.dbl>1?`doubled ×${2**S.dbl}`:'doubled');if(c.crack)tags.push(c.crack===2?'re-cracked':'cracked');if(c.blitz)tags.push(c.blitz>1?`${c.blitz} blitzes`:'blitzed');if(c.extra>1)tags.push('×'+c.extra);if(c.forced)tags.push(S.set.noPunish?'forced, no punish':'forced');
+    const desc=`${nm(c.picker)} picked${c.partner?', '+nm(c.partner)+' partner':' alone'} · ${RES.find(r=>r[0]===c.res)[1]}${tags.length?' · '+tags.join(', '):''}`;
+    return{d,desc,m};
+  }
+  const r=RULES.find(x=>x[0]===(c.rule||S.set.rule));
+  if(r[3]==='f')return{err:'Forced pick: switch to “Someone picked” to score it.'};
+  if(r[3]==='x')return{d,desc:`All passed · Doubler (redeal)`,doubler:1};
+  if(!c.who)return{err:r[3]==='w'?'Tap who won, or Tie.':'Tap who pays, or Tie.'};
+  const m=dblM()*c.extra,tags=(useDbl()?' · doubled':'')+(c.extra>1?' · ×'+c.extra:'');
+  if(c.who==='tie')return{d,desc:`All passed · ${r[1]} · tie, no score`};
+  const k=r[3]==='w'?1:-1;ids.forEach(i=>d[i]=-k*m);d[c.who]=k*m*(n-1);
+  return{d,desc:`All passed · ${r[1]} · ${nm(c.who)} ${k>0?'won':'paid'}${tags}`,m};
+}
+
+function render(){
+  fixDealer();
+  const c=S.cur,t=totals(),r=compute(),ih=new Set(inHand().map(p=>p.id));
+  $('sub').textContent=`Hand ${S.hands.length+1} · ${nm(S.dealer)} deals`+(S.dbl?` · ${S.dbl} doubled hand${S.dbl>1?'s':''} ahead`:'');
+  $('board').innerHTML=S.players.map(p=>{
+    const out=!ih.has(p.id),pv=r.d&&ih.has(p.id)&&(c.mode==='pick'?c.res:(c.who||r.doubler))?r.d[p.id]:null;
+    const cls=['p',p.left?'left':out?'out':'',c.mode==='pick'&&c.picker===p.id?'pk':'',c.mode==='pick'&&c.partner===p.id?'pt':''].join(' ');
+    const tags=(S.dealer===p.id?'<span class="tag d">Dealer</span>':'')+(p.left?'<span class="tag">Left game</span>':autoOut(p.id)?'<span class="tag">Dealer sits out</span>':S.cur.sit.includes(p.id)?'<span class="tag">Sitting out</span>':'');
+    const dis=out||c.mode!=='pick'?'disabled':'';
+    return`<div class="${cls}"><button class="nm" data-a="pl" data-i="${p.id}">${esc(p.name)} ${tags}</button>
+      <div class="acts"><button data-a="pick" data-i="${p.id}" class="${c.mode==='pick'&&c.picker===p.id?'on r':''}" ${dis}>Pick</button><button data-a="part" data-i="${p.id}" class="${c.mode==='pick'&&c.partner===p.id?'on g':''}" ${dis||(c.picker===p.id?'disabled':'')}>Partner</button><button data-a="sit" data-i="${p.id}" class="${S.cur.sit.includes(p.id)?'on':''}" ${p.left||autoOut(p.id)?'disabled':''}>Sit out</button></div>
+      <div class="tot num ${t[p.id]>0?'pos':t[p.id]<0?'neg':''}">${sg(t[p.id])}${pv!==null&&pv!==undefined?`<span class="pv ${pv>0?'pos':pv<0?'neg':''}">this hand ${sg(pv)}</span>`:''}${S.set.cents?`<span class="money">${money(t[p.id])}</span>`:''}</div></div>`}).join('');
+  let h=`<h2>Hand ${S.hands.length+1}</h2><div class="seg"><button data-a="mode" data-v="pick" class="${c.mode==='pick'?'on':''}">Someone picked</button><button data-a="mode" data-v="pass" class="${c.mode==='pass'?'on':''}">All passed</button></div>`;
+  if(c.mode==='pick'){
+    h+=`<div class="res">${RES.map(([k,l])=>`<button data-a="res" data-v="${k}" class="${k[0]==='W'?'w':'l'} ${c.res===k?'on':''}">${l}</button>`).join('')}</div>
+    <div class="row"><span class="lbl">Partner</span><span class="hint" style="margin:0">${c.partner?esc(nm(c.partner)):'None tapped: picker goes alone'}</span></div>
+    <div class="row"><span class="lbl">Crack</span>${['None','Crack ×2','Re-crack ×4'].map((l,i)=>`<button class="chip ${c.crack===i?'on':''}" data-a="crack" data-v="${i}">${l}</button>`).join('')}</div>
+    <div class="row"><span class="lbl">Blitz</span><span class="step"><button data-a="blitz" data-v="-1" aria-label="Fewer blitzes">−</button><b class="num" style="font-size:24px">${c.blitz}</b><button data-a="blitz" data-v="1" aria-label="More blitzes">+</button></span><span class="hint" style="margin:0">each ×2</span></div>`;
+    if(S.set.noPunish)h+=`<div class="row"><span class="lbl">Forced</span><button class="chip ${c.forced?'on':''}" data-a="forced">Forced pick (loss not doubled)</button></div>`;
+  }else{
+    const cur=c.rule||S.set.rule,rr=RULES.find(x=>x[0]===cur);
+    h+=`<div class="rules">${RULES.map(([k,l,s])=>`<button data-a="rule" data-v="${k}" class="${cur===k?'on':''}">${l}${k===S.set.rule?' ★':''}<small>${s}</small></button>`).join('')}</div><p class="hint">★ is your default; change it in Options.</p>`;
+    if(rr[3]==='w'||rr[3]==='l')h+=`<div class="row"><span class="lbl">${rr[3]==='w'?'Winner':'Pays'}</span>${inHand().map(p=>`<button class="chip ${c.who===p.id?'on':''}" data-a="who" data-v="${p.id}">${esc(p.name)}</button>`).join('')}<button class="chip ${c.who==='tie'?'on':''}" data-a="who" data-v="tie">Tie, no score</button></div>`;
+    if(rr[3]==='f')h+=`<p class="hint"><button data-a="goforced">Score as forced pick</button></p>`;
+  }
+  if(S.dbl>0&&!(c.mode==='pass'&&(c.rule||S.set.rule)==='doubler'))h+=`<div class="row"><span class="lbl">Doubler</span><button class="chip ${useDbl()?'on':''}" data-a="dbl">${useDbl()?'This hand is doubled':'Not doubled'}</button></div>`;
+  h+=`<div class="row"><span class="lbl">Score ×</span><span class="step"><button data-a="extra" data-v="-1" aria-label="Lower multiplier">−</button><b class="num" style="font-size:24px">${c.extra}</b><button data-a="extra" data-v="1" aria-label="Raise multiplier">+</button></span></div>`;
+  h+=r.err?`<p class="hint err">${esc(r.err)}</p>`:`<p class="hint">${esc(r.desc)}</p>`;
+  h+=`<button class="go" data-a="score" ${r.err?'disabled':''}>${r.doubler?'Redeal: next hand doubled':'Score hand'}</button>`;
+  $('hand').innerHTML=h;
+  $('hist').innerHTML=S.hands.length?S.hands.slice().reverse().map(x=>`<li><span class="t">#${x.n} · ${esc(x.desc)}</span><span class="d">${Object.keys(x.d).filter(k=>x.d[k]).map(k=>`<span>${esc(nm(+k))} ${sg(x.d[k])}</span>`).join('')||'<span>No points</span>'}</span></li>`).join(''):'<li class="hint">No hands yet. Tap a name to rename a player.</li>';
+  $('undoB').disabled=!S.hands.length;
+  save();
+}
+
+function score(){
+  const r=compute();if(r.err)return;
+  const rec={n:S.hands.length+1,dealer:S.dealer,desc:r.desc,d:r.d,dblUsed:0,dblAdd:0};
+  if(r.doubler){S.dbl++;rec.dblAdd=1}
+  else if(useDbl()){rec.dblUsed=S.set.stack?S.dbl:1;S.dbl-=rec.dblUsed}
+  S.hands.push(rec);nextDealer();S.cur=Object.assign(blank(),{mode:'pick'});
+  render();toast(`Hand ${rec.n} scored`);
+}
+
+let pend=null;
+function sheet(html){$('sh').innerHTML=html;$('ov').classList.add('show');const f=$('sh').querySelector('input,button');f&&f.focus()}
+const close=()=>{$('ov').classList.remove('show');pend=null};
+function playerSheet(id){const p=P(id),used=S.hands.some(h=>id in h.d);
+  sheet(`<h3>${esc(p.name)}</h3><label for="rn">Name</label><input id="rn" value="${esc(p.name)}" maxlength="16" autocomplete="off">
+  <div class="btns"><button data-a="rename" data-i="${id}">Save name</button>${p.left?'':`<button data-a="mkdeal" data-i="${id}">Make dealer</button>`}
+  <button data-a="leave" data-i="${id}">${p.left?'Rejoin game':'Left game'}</button>${used?'':`<button class="danger" data-a="rm" data-i="${id}">Remove player</button>`}<button data-a="close">Close</button></div>`);}
+function optsSheet(){const s=S.set;
+  sheet(`<h3>Options</h3><label for="dr">When everyone passes, default to</label><select id="dr">${RULES.map(r=>`<option value="${r[0]}" ${s.rule===r[0]?'selected':''}>${r[1]}: ${r[2]}</option>`).join('')}</select>
+  <label class="tg"><input type="checkbox" id="np" ${s.noPunish?'checked':''}> No punish: a forced picker who loses pays single, not double</label>
+  <label class="tg"><input type="checkbox" id="st" ${s.stack?'checked':''}> Stack doublers: two pending doublers make the next hand ×4</label>
+  <label for="ct">Money per point, in cents (0 hides money)</label><input id="ct" type="number" inputmode="numeric" min="0" max="500" value="${s.cents}">
+  <label>Doubled hands ahead</label><span class="step"><button data-a="dadj" data-v="-1" aria-label="Fewer">−</button><b class="num" id="dv" style="font-size:24px">${S.dbl}</b><button data-a="dadj" data-v="1" aria-label="More">+</button></span>
+  <div class="btns"><button data-a="saveopts">Save options</button>${S.players.length<7?'<button data-a="add">Add player</button>':''}<button class="danger" data-a="newgame">New game (keep players)</button><button data-a="close">Close</button></div>
+  <details><summary>How hands are scored (5 players, ×1)</summary><table><tr><th>Result</th><th>Picker</th><th>Partner</th><th>Each other</th></tr>
+  <tr><td>Won schneider</td><td>+2</td><td>+1</td><td>−1</td></tr><tr><td>Won no schneider</td><td>+4</td><td>+2</td><td>−2</td></tr><tr><td>Won no trick</td><td>+6</td><td>+3</td><td>−3</td></tr>
+  <tr><td>Lost schneider</td><td>−4</td><td>−2</td><td>+2</td></tr><tr><td>Lost no schneider</td><td>−8</td><td>−4</td><td>+4</td></tr><tr><td>Lost no trick</td><td>−12</td><td>−6</td><td>+6</td></tr></table>
+  <p>Schneider means the losing side reached 30 points (the picker's side needs 31). No schneider means they fell short, and the hand pays double. Alone, the picker collects or pays every other player. Cracks, blitzes, doublers and Score × multiply the whole hand. Leaster, Mittler, Schneidster: winner +1 from each player. Moster, Schwänzer: loser pays 1 to each.</p></details>`);}
+
+document.addEventListener('click',e=>{
+  if(e.target===$('ov'))return close();
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,i=+b.dataset.i,v=b.dataset.v,c=S.cur;
+  switch(a){
+    case'pick':c.picker=c.picker===i?null:i;if(c.partner===i)c.partner=null;break;
+    case'part':c.partner=c.partner===i?null:i;break;
+    case'sit':c.sit=c.sit.includes(i)?c.sit.filter(x=>x!==i):[...c.sit,i];if(c.picker===i)c.picker=null;if(c.partner===i)c.partner=null;if(c.who===i)c.who=null;break;
+    case'mode':c.mode=v;break;
+    case'res':c.res=c.res===v?null:v;break;
+    case'crack':c.crack=+v;break;
+    case'blitz':c.blitz=Math.max(0,Math.min(4,c.blitz+ +v));break;
+    case'extra':c.extra=Math.max(1,Math.min(16,c.extra+ +v));break;
+    case'forced':c.forced=!c.forced;break;
+    case'dbl':c.dbl=!useDbl();break;
+    case'rule':c.rule=v;c.who=null;break;
+    case'who':c.who=v==='tie'?'tie':+v;break;
+    case'goforced':c.mode='pick';c.forced=true;c.rule=null;break;
+    case'score':return score();
+    case'undo':if(pend!=='undo'){pend='undo';b.textContent='Tap again to delete';setTimeout(()=>{if(pend==='undo'){pend=null;render()}},3000);return}
+      {const h=S.hands.pop();S.dbl+=h.dblUsed-h.dblAdd;S.dealer=h.dealer;pend=null;toast(`Hand ${h.n} deleted`)}break;
+    case'pl':return playerSheet(i);
+    case'opts':return optsSheet();
+    case'close':return close();
+    case'rename':{const n=$('rn').value.trim();if(n)P(i).name=n;close();break}
+    case'mkdeal':S.dealer=i;close();break;
+    case'leave':P(i).left=!P(i).left;[ 'picker','partner','who'].forEach(k=>{if(c[k]===i)c[k]=null});c.sit=c.sit.filter(x=>x!==i);close();break;
+    case'rm':S.players=S.players.filter(p=>p.id!==i);close();break;
+    case'add':S.players.push({id:S.nextId,name:'Player '+S.nextId,left:false});S.nextId++;close();break;
+    case'dadj':S.dbl=Math.max(0,Math.min(9,S.dbl+ +v));$('dv').textContent=S.dbl;save();return;
+    case'saveopts':S.set.rule=$('dr').value;S.set.noPunish=$('np').checked;S.set.stack=$('st').checked;S.set.cents=Math.max(0,Math.min(500,+$('ct').value||0));if(!S.set.noPunish)c.forced=false;close();toast('Options saved');break;
+    case'newgame':if(pend!=='new'){pend='new';b.textContent='Tap again to clear all scores';return}
+      S.hands=[];S.dbl=0;S.cur=blank();close();toast('New game started');break;
+  }
+  render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&e.target.id==='rn')$('sh').querySelector('[data-a=rename]').click()});
+render();
+}
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')}catch(e){}
+</script>
+</body>
+</html>
