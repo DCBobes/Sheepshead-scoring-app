@@ -148,11 +148,11 @@ function compute(){
     if(c.partner&&(!ids.includes(c.partner)||c.partner===c.picker))return{err:'Choose a partner who is in the hand.'};
     if(!c.res)return{err:'Choose how the hand came out.'};
     const win=c.res[0]==='W',u=+c.res[1],m=dblM()*[1,2,4][c.crack]*2**c.blitz*c.extra;
-    const lf=(!win&&c.forced&&S.set.noPunish)?1:2,per=u*m*(win?1:lf),s=win?1:-1;
+    const per=u*m,s=win?1:-1;
     const team=c.partner?[c.picker,c.partner]:[c.picker],D=n-team.length;
     ids.forEach(i=>{if(!team.includes(i))d[i]=-s*per});
-    if(c.partner){d[c.partner]=s*per;d[c.picker]=s*per*(D-1)}else d[c.picker]=s*per*D;
-    const tags=[];if(useDbl())tags.push(S.set.stack&&S.dbl>1?`doubled ×${2**S.dbl}`:'doubled');if(c.crack)tags.push(c.crack===2?'re-cracked':'cracked');if(c.blitz)tags.push(c.blitz>1?`${c.blitz} blitzes`:'blitzed');if(c.extra>1)tags.push('×'+c.extra);if(c.forced)tags.push(S.set.noPunish?'forced, no punish':'forced');
+    if(c.partner){const pp=win?per:[1,2,0][u-1]*m;d[c.partner]=s*pp;d[c.picker]=s*(per*D-pp)}else d[c.picker]=s*per*D;
+    const tags=[];if(useDbl())tags.push(S.set.stack&&S.dbl>1?`doubled ×${2**S.dbl}`:'doubled');if(c.crack)tags.push(c.crack===2?'re-cracked':'cracked');if(c.blitz)tags.push(c.blitz>1?`${c.blitz} blitzes`:'blitzed');if(c.extra>1)tags.push('×'+c.extra);if(c.forced)tags.push('forced');
     const desc=`${nm(c.picker)} picked${c.partner?', '+nm(c.partner)+' partner':' alone'} · ${RES.find(r=>r[0]===c.res)[1]}${tags.length?' · '+tags.join(', '):''}`;
     return{d,desc,m};
   }
@@ -184,7 +184,6 @@ function render(){
     <div class="row"><span class="lbl">Partner</span><span class="hint" style="margin:0">${c.partner?esc(nm(c.partner)):'None tapped: picker goes alone'}</span></div>
     <div class="row"><span class="lbl">Crack</span>${['None','Crack ×2','Re-crack ×4'].map((l,i)=>`<button class="chip ${c.crack===i?'on':''}" data-a="crack" data-v="${i}">${l}</button>`).join('')}</div>
     <div class="row"><span class="lbl">Blitz</span><span class="step"><button data-a="blitz" data-v="-1" aria-label="Fewer blitzes">−</button><b class="num" style="font-size:24px">${c.blitz}</b><button data-a="blitz" data-v="1" aria-label="More blitzes">+</button></span><span class="hint" style="margin:0">each ×2</span></div>`;
-    if(S.set.noPunish)h+=`<div class="row"><span class="lbl">Forced</span><button class="chip ${c.forced?'on':''}" data-a="forced">Forced pick (loss not doubled)</button></div>`;
   }else{
     const cur=c.rule||S.set.rule,rr=RULES.find(x=>x[0]===cur);
     h+=`<div class="rules">${RULES.map(([k,l,s])=>`<button data-a="rule" data-v="${k}" class="${cur===k?'on':''}">${l}${k===S.set.rule?' ★':''}<small>${s}</small></button>`).join('')}</div><p class="hint">★ is your default; change it in Options.</p>`;
@@ -219,15 +218,14 @@ function playerSheet(id){const p=P(id),used=S.hands.some(h=>id in h.d);
   <button data-a="leave" data-i="${id}">${p.left?'Rejoin game':'Left game'}</button>${used?'':`<button class="danger" data-a="rm" data-i="${id}">Remove player</button>`}<button data-a="close">Close</button></div>`);}
 function optsSheet(){const s=S.set;
   sheet(`<h3>Options</h3><label for="dr">When everyone passes, default to</label><select id="dr">${RULES.map(r=>`<option value="${r[0]}" ${s.rule===r[0]?'selected':''}>${r[1]}: ${r[2]}</option>`).join('')}</select>
-  <label class="tg"><input type="checkbox" id="np" ${s.noPunish?'checked':''}> No punish: a forced picker who loses pays single, not double</label>
   <label class="tg"><input type="checkbox" id="st" ${s.stack?'checked':''}> Stack doublers: two pending doublers make the next hand ×4</label>
   <label for="ct">Money per point, in cents (0 hides money)</label><input id="ct" type="number" inputmode="numeric" min="0" max="500" value="${s.cents}">
   <label>Doubled hands ahead</label><span class="step"><button data-a="dadj" data-v="-1" aria-label="Fewer">−</button><b class="num" id="dv" style="font-size:24px">${S.dbl}</b><button data-a="dadj" data-v="1" aria-label="More">+</button></span>
   <div class="btns"><button data-a="saveopts">Save options</button>${S.players.length<7?'<button data-a="add">Add player</button>':''}<button class="danger" data-a="newgame">New game (keep players)</button><button data-a="close">Close</button></div>
   <details><summary>How hands are scored (5 players, ×1)</summary><table><tr><th>Result</th><th>Picker</th><th>Partner</th><th>Each other</th></tr>
   <tr><td>Won schneider</td><td>+2</td><td>+1</td><td>−1</td></tr><tr><td>Won no schneider</td><td>+4</td><td>+2</td><td>−2</td></tr><tr><td>Won no trick</td><td>+6</td><td>+3</td><td>−3</td></tr>
-  <tr><td>Lost schneider</td><td>−4</td><td>−2</td><td>+2</td></tr><tr><td>Lost no schneider</td><td>−8</td><td>−4</td><td>+4</td></tr><tr><td>Lost no trick</td><td>−12</td><td>−6</td><td>+6</td></tr></table>
-  <p>Schneider means the losing side reached 30 points (the picker's side needs 31). No schneider means they fell short, and the hand pays double. Alone, the picker collects or pays every other player. Cracks, blitzes, doublers and Score × multiply the whole hand. Leaster, Mittler, Schneidster: winner +1 from each player. Moster, Schwänzer: loser pays 1 to each.</p></details>`);}
+  <tr><td>Lost schneider</td><td>−2</td><td>−1</td><td>+1</td></tr><tr><td>Lost no schneider</td><td>−4</td><td>−2</td><td>+2</td></tr><tr><td>Lost no trick</td><td>−9</td><td>0</td><td>+3</td></tr></table>
+  <p>Schneider means the losing side reached 30 points (the picker's side needs 31). No schneider means they fell short. On Lost no trick, the picker pays everything and the partner pays nothing. Alone, the picker collects or pays every other player. Cracks, blitzes, doublers and Score × multiply the whole hand. Leaster, Mittler, Schneidster: winner +1 from each player. Moster, Schwänzer: loser pays 1 to each.</p></details>`);}
 
 document.addEventListener('click',e=>{
   if(e.target===$('ov'))return close();
@@ -259,7 +257,7 @@ document.addEventListener('click',e=>{
     case'rm':S.players=S.players.filter(p=>p.id!==i);close();break;
     case'add':S.players.push({id:S.nextId,name:'Player '+S.nextId,left:false});S.nextId++;close();break;
     case'dadj':S.dbl=Math.max(0,Math.min(9,S.dbl+ +v));$('dv').textContent=S.dbl;save();return;
-    case'saveopts':S.set.rule=$('dr').value;S.set.noPunish=$('np').checked;S.set.stack=$('st').checked;S.set.cents=Math.max(0,Math.min(500,+$('ct').value||0));if(!S.set.noPunish)c.forced=false;close();toast('Options saved');break;
+    case'saveopts':S.set.rule=$('dr').value;S.set.stack=$('st').checked;S.set.cents=Math.max(0,Math.min(500,+$('ct').value||0));close();toast('Options saved');break;
     case'newgame':if(pend!=='new'){pend='new';b.textContent='Tap again to clear all scores';return}
       S.hands=[];S.dbl=0;S.cur=blank();close();toast('New game started');break;
   }
